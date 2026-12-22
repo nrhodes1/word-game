@@ -7,12 +7,11 @@
 // To add your own TURN server, put it in RELAYS, for example:
 //   { urls: ['turn:example.com:80', 'turns:example.com:443?transport=tcp'], username: '...', credential: '...' }
 // This file is public, so only use a login made for this game with a usage limit.
+// (PeerJS used to provide a free one, but its addresses are gone as of December 2026.)
 const RELAYS = [];
 
 export const ICE_SERVERS = [
   { urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
-  // PeerJS's free relay. No promises about it being up.
-  { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
   ...RELAYS,
 ];
 
