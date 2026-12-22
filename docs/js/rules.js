@@ -19,8 +19,9 @@ export const MINUTES = [3, 5, 8];
 export const boardSize = (players) => (players <= 3 ? 17 : players <= 5 ? 19 : 21);
 
 export class Game {
-  constructor(ids, { minutes = 5, now = Date.now(), dict } = {}) {
+  constructor(ids, { minutes = 5, minWord = 2, now = Date.now(), dict } = {}) {
     this.dict = dict;
+    this.minWord = minWord; // the shortest word allowed
     this.order = [];
     this.stats = new Map();
     this.tileId = 0;
@@ -123,6 +124,8 @@ export class Game {
       .filter((r) => r.word.length > 1);
     const taken = new Set(words.flatMap((w) => w.idx));
     if (![...taken].some((i) => this.board[i])) return bad('Join onto a word on the board');
+    const short = words.find((w) => w.word.length < this.minWord);
+    if (short) return bad(`${short.word} is too short. Words need ${this.minWord} letters`);
     const wrong = words.find((w) => !this.dict.has(w.word));
     if (wrong) return bad(`${wrong.word} isn't in the word list`);
 
@@ -263,7 +266,7 @@ export class Game {
   // Phones' clocks disagree, so times travel as "how long from now".
   snapshot(now) {
     return {
-      size: this.size, order: [...this.order], tileId: this.tileId, done: this.done, duration: this.duration,
+      size: this.size, order: [...this.order], tileId: this.tileId, done: this.done, duration: this.duration, minWord: this.minWord,
       letters: this.board.map((c) => c?.l || '.').join(''),
       owners: this.board.map((c) => (c?.o ? this.order.indexOf(c.o) : -1)),
       locks: this.board.flatMap((c, i) => (c?.lock ? [i] : [])),
@@ -280,7 +283,7 @@ export class Game {
     const g = Object.create(Game.prototype);
     const locks = new Set(d.locks);
     Object.assign(g, {
-      dict, size: d.size, order: [...d.order], tileId: d.tileId, done: d.done, duration: d.duration,
+      dict, size: d.size, order: [...d.order], tileId: d.tileId, done: d.done, duration: d.duration, minWord: d.minWord || 2,
       board: [...d.letters].map((l, i) => (l === '.' ? null : { l, o: d.order[d.owners[i]] ?? null, ...(locks.has(i) && { lock: true }) })),
       power: new Map(d.power),
       startsAt: now + d.startsIn, deadline: now + d.endsIn,

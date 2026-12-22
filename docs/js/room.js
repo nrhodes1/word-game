@@ -30,6 +30,7 @@ export class Room {
     this.players = []; // {id, key, name, color, on}
     this.nextId = 1;
     this.minutes = 5;
+    this.minWord = 2;
     this.game = null;
     this.events = [];
     this.eventId = 0;
@@ -92,6 +93,7 @@ export class Room {
     if (!m || typeof m !== 'object') return null;
     const host = id === this.hostId;
     if (m.t === 'minutes' && host && this.phase !== 'game' && MINUTES.includes(m.minutes)) { this.minutes = m.minutes; this.dirty = true; }
+    if (m.t === 'minWord' && host && this.phase !== 'game' && [2, 3].includes(m.min)) { this.minWord = m.min; this.dirty = true; }
     if (m.t === 'start' && host && this.phase !== 'game') return this.start(now);
     if (m.t === 'lobby' && host && this.phase === 'done') { this.game = null; this.dirty = true; }
     if (this.phase !== 'game' || (m.t !== 'play' && m.t !== 'swap')) {
@@ -105,7 +107,7 @@ export class Room {
   start(now) {
     if (!this.dict || this.online().length < MIN_PLAYERS) return null;
     this.dropAbsent();
-    this.game = new Game(this.players.map((p) => p.id), { minutes: this.minutes, now, dict: this.dict });
+    this.game = new Game(this.players.map((p) => p.id), { minutes: this.minutes, minWord: this.minWord, now, dict: this.dict });
     this.event({ kind: 'start' });
     return null;
   }
@@ -113,8 +115,8 @@ export class Room {
   tick(now) { if (this.game?.tick(now)) this.dirty = true; }
 
   snapshot(now) {
-    const { code, term, hostId, nextId, minutes, events, eventId } = this;
-    return { code, term, hostId, nextId, minutes, events, eventId, players: this.players.map((p) => ({ ...p })), game: this.game?.snapshot(now) || null };
+    const { code, term, hostId, nextId, minutes, minWord, events, eventId } = this;
+    return { code, term, hostId, nextId, minutes, minWord, events, eventId, players: this.players.map((p) => ({ ...p })), game: this.game?.snapshot(now) || null };
   }
 
   static restore(d, now, dict) {

@@ -118,8 +118,12 @@ async function share(url) {
   try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { openSheet('Share this link', `<p style="user-select:text;-webkit-user-select:text;overflow-wrap:anywhere;font-size:18px">${esc(url)}</p>`); }
 }
 
-const lengthPicker = (room) => `<div class="seg" role="group" aria-label="Game length">${MINUTES.map((m) => `<button data-min="${m}" aria-pressed="${room.minutes === m}">${m} min</button>`).join('')}</div>`;
-const bindLength = () => app.querySelectorAll('[data-min]').forEach((b) => { b.onclick = () => session.act({ t: 'minutes', minutes: Number(b.dataset.min) }); });
+const settings = (room) => `<div class="seg" role="group" aria-label="Game length">${MINUTES.map((m) => `<button data-min="${m}" aria-pressed="${room.minutes === m}">${m} min</button>`).join('')}</div>
+<button class="switch" id="minword" role="switch" aria-checked="${room.minWord === 3}"><span>3-letter minimum</span><i></i></button>`;
+function bindSettings() {
+  app.querySelectorAll('[data-min]').forEach((b) => { b.onclick = () => session.act({ t: 'minutes', minutes: Number(b.dataset.min) }); });
+  $('#minword').onclick = () => session.act({ t: 'minWord', min: session.room.minWord === 3 ? 2 : 3 });
+}
 
 function showLobby() {
   const { room, me, isHost } = session, host = room.player(room.hostId), n = room.online().length;
@@ -128,10 +132,10 @@ function showLobby() {
   app.className = '';
   app.innerHTML = `<div class="page">${isHost ? '<h1>Invite people</h1><section class="card" id="invite"></section>' : `<h1>You're in game ${room.code}</h1>`}
 <h3>${n} of ${MAX_PLAYERS} players</h3><ul class="people">${names}</ul>
-${isHost ? '' : `<p>${room.minutes}-minute game</p>`}</div>
-<div class="foot">${isHost ? `${lengthPicker(room)}<button class="btn go wide" id="start" ${n < MIN_PLAYERS || !dict ? 'disabled' : ''}>${n < MIN_PLAYERS ? 'Waiting for one more person' : dict ? 'Start game' : 'Loading the word list'}</button>` : `<p style="text-align:center;font-weight:600;padding:10px">${host?.on ? `Waiting for ${esc(host.name)} to start` : 'Waiting for the host'}</p>`}
+${isHost ? '' : `<p>${room.minutes}-minute game${room.minWord === 3 ? ', words of 3 or more letters' : ''}</p>`}</div>
+<div class="foot">${isHost ? `${settings(room)}<button class="btn go wide" id="start" ${n < MIN_PLAYERS || !dict ? 'disabled' : ''}>${n < MIN_PLAYERS ? 'Waiting for one more person' : dict ? 'Start game' : 'Loading the word list'}</button>` : `<p style="text-align:center;font-weight:600;padding:10px">${host?.on ? `Waiting for ${esc(host.name)} to start` : 'Waiting for the host'}</p>`}
 <div style="display:flex;justify-content:center"><button class="link" id="how">How to play</button><button class="link" id="leave">Leave</button></div></div>`;
-  if (isHost) { if (old) $('#invite').replaceWith(old); else invite($('#invite'), room.code); bindLength(); $('#start').onclick = () => session.act({ t: 'start' }); }
+  if (isHost) { if (old) $('#invite').replaceWith(old); else invite($('#invite'), room.code); bindSettings(); $('#start').onclick = () => session.act({ t: 'start' }); }
   $('#how').onclick = () => openSheet('How to play', HOW);
   $('#leave').onclick = confirmLeave;
   $('.page').scrollTop = top;
@@ -148,10 +152,10 @@ function showDone() {
   app.className = '';
   app.innerHTML = `<div class="page"><h1>${title}</h1>${rankList(room, me)}
 <div class="facts"><div class="card"><h3>Longest word</h3><b>${word || 'None'}</b>${word ? long.who : ''}</div><div class="card"><h3>Most stolen</h3><b>${stole.top ? count(stole.top, 'tile') : 'None'}</b>${stole.top ? stole.who : ''}</div></div>
-${isHost ? `<h3>Next game</h3>${lengthPicker(room)}` : ''}</div>
+${isHost ? `<h3>Next game</h3>${settings(room)}` : ''}</div>
 <div class="foot">${isHost ? `<button class="btn go wide" id="again" ${n < MIN_PLAYERS ? 'disabled' : ''}>${n < MIN_PLAYERS ? 'Waiting for one more person' : 'Play again'}</button>` : `<button class="btn go wide" id="again" disabled>${host?.on ? `Waiting for ${esc(host.name)}` : 'Waiting for the host'}</button>`}
 <div style="display:flex;justify-content:center">${isHost ? '<button class="link" id="lobby">Invite more people</button>' : ''}<button class="link" id="leave">Leave</button></div></div>`;
-  if (isHost) { bindLength(); $('#again').onclick = () => session.act({ t: 'start' }); $('#lobby').onclick = () => session.act({ t: 'lobby' }); }
+  if (isHost) { bindSettings(); $('#again').onclick = () => session.act({ t: 'start' }); $('#lobby').onclick = () => session.act({ t: 'lobby' }); }
   $('#leave').onclick = confirmLeave;
   $('.page').scrollTop = top;
 }
@@ -179,7 +183,7 @@ function render() {
   if (phase === 'keep') return;
   const news = session.resynced; session.resynced = false;
   let k = phase;
-  if (phase === 'lobby' || phase === 'done') k += `|${JSON.stringify([room.players, room.minutes, room.hostId, session.isHost, !!dict])}`;
+  if (phase === 'lobby' || phase === 'done') k += `|${JSON.stringify([room.players, room.minutes, room.minWord, room.hostId, session.isHost, !!dict])}`;
   if (phase === 'game') k += `|${room.game.size}|${room.game.order[0]}|${room.game.duration}`;
   if (phase === 'game' && screen && had === 'game' && k === key && !(room.events.at(-1)?.kind === 'start' && room.eventId > screen.lastEvent && !news)) {
     if (news) screen.skipEvents();

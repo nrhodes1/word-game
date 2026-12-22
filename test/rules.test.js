@@ -244,3 +244,15 @@ test('bots playing random legal moves never break the scores', () => {
   assert.ok(played > 50, `${played} moves`);
   assert.ok(Object.keys(VALUES).length === 26);
 });
+
+test('3-letter minimum: refuses 2-letter words, sideways ones too, and survives a copy', () => {
+  const g = Game.restore(setup().snapshot(NOW), NOW, dict); g.minWord = 3;
+  const h = Game.restore(JSON.parse(JSON.stringify(g.snapshot(NOW))), NOW, dict);
+  rack(h, 'a', 'STHEAAO');
+  assert.match(h.evaluate('a', [{ id: 2, x: 6, y: 6 }]).reason, /AT is too short/);
+  // CATS is fine, but not with SO hanging off it.
+  assert.ok(h.evaluate('a', [{ id: 1, x: 8, y: 5 }]).ok);
+  own(h, 8, 6, 'O', null);
+  assert.match(h.evaluate('a', [{ id: 1, x: 8, y: 5 }]).reason, /SO is too short/);
+  h.minWord = 2; assert.ok(h.evaluate('a', [{ id: 1, x: 8, y: 5 }]).ok);
+});

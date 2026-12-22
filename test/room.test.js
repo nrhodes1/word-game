@@ -77,3 +77,13 @@ test('play again keeps everyone together', () => {
   r.act('p1', { t: 'start' }, 1e9);
   assert.equal(r.phase, 'game'); assert.deepEqual(r.players.map((p) => p.id), ['p1', 'p2']);
 });
+
+test('only the host can set the shortest word, and it stays set for the next game', () => {
+  const r = party(2);
+  r.act('p2', { t: 'minWord', min: 3 }, 0); assert.equal(r.minWord, 2);
+  r.act('p1', { t: 'minWord', min: 9 }, 0); assert.equal(r.minWord, 2);
+  r.act('p1', { t: 'minWord', min: 3 }, 0); r.act('p1', { t: 'start' }, 0);
+  assert.equal(r.game.minWord, 3);
+  r.act('p1', { t: 'minWord', min: 2 }, 0); assert.equal(r.minWord, 3); // not mid-game
+  r.tick(1e9); r.act('p1', { t: 'start' }, 1e9); assert.equal(r.game.minWord, 3);
+});

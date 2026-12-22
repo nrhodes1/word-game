@@ -20,6 +20,12 @@ export async function run(step) {
     assert.equal(await a.page.locator('.qr svg').count(), 1);
     assert.equal(await b.page.locator('#start').count(), 0);
   });
+  await step('the host can set a 3-letter minimum and everyone sees it', async () => {
+    await a.page.tap('#minword');
+    await b.page.waitForFunction(() => /words of 3 or more letters/.test(document.body.innerText));
+    assert.equal(await a.page.getAttribute('#minword', 'aria-checked'), 'true');
+    assert.equal(await b.page.locator('#minword').count(), 0);
+  });
   await step('a taken name is refused', async () => {
     const d = await L.phone('sam');
     await d.page.goto(`${L.URL_}?c=${code}`); await d.page.fill('#name', 'sam'); await d.page.tap('#join');
@@ -32,6 +38,7 @@ export async function run(step) {
     await L.sleep(3500);
     for (let k = 0; k < 3; k++) for (const p of all) {
       const before = (await L.state(p)).scores[p.name], m = await L.playByHand(p, { ms: 250, plain: true });
+      assert.ok(m.word.length >= 3);
       await L.until('move counted', async () => (await L.state(p)).scores[p.name] === before + m.gain, 4000);
     }
     await agree();
@@ -45,7 +52,16 @@ export async function run(step) {
     await L.until('clash', async () => {
       while (await b.page.isEnabled('#undo')) await b.page.tap('#undo');
       await L.showAll(b);
-      const m = await L.findMove(a, { ms: 250, max: 1, plain: true }); if (!m) return false;
+      const m = await a.page.evaluate(() => { // any one-letter move, or new letters if there isn't one
+        const s = globalThis.wordWar.session, g = s.room.game, n = g.size;
+        for (let i = 0; i < n * n; i++) for (const t of g.board[i] ? [] : g.stats.get(s.me).rack) {
+          const cells = [{ id: t.id, x: i % n, y: Math.floor(i / n), i }], r = g.evaluate(s.me, cells);
+          if (r.ok && !r.powers.length) return { cells };
+        }
+        s.act({ t: 'swap' });
+        return null;
+      });
+      if (!m) return false;
       await L.tapSquare(b, m.cells[0].i); await L.sleep(200);
       const other = m.cells[0].i;
       const id = await b.page.evaluate(() => Number(document.querySelector('.rack button:not(.used)').dataset.id));
@@ -56,7 +72,7 @@ export async function run(step) {
       await b.page.waitForFunction(() => /Alex took a square you were using/.test(document.querySelector('.status').innerText), null, { timeout: 3000 });
       assert.equal(await b.page.locator('.sq .pend').count(), 1);
       return true;
-    }, 15000);
+    }, 30000);
   });
   await step('the host refuses cheating', async () => {
     const before = await agree();
