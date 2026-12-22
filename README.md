@@ -14,6 +14,8 @@ Every phone keeps a full copy of the game. If the host locks its phone, closes t
 
 If a phone can't connect, switch between wifi and mobile data, or turn off any VPN. For more detail, type `wordWar.session.log` in the browser console.
 
+Phones can be on different networks. Where a network blocks direct connections, a relay (TURN) server is needed; `docs/js/network.js` lists the ones used and is where to add your own.
+
 ## Files
 
 - `docs/js/rules.js`: the rules. `letters.js`: tile values, letter mix, power squares, starting words

@@ -10,6 +10,7 @@
 // that follow and only then tries to claim the next one. Until it has settled
 // that, a phone accepts no moves.
 import { Room, cleanName } from './room.js';
+import { ICE_SERVERS, routeOf } from './network.js';
 
 const BEAT = 1500; // how often each side says it's still there
 const SILENT = 5000; // no word for this long: they're gone
@@ -108,7 +109,7 @@ export class Session {
     this.on.state();
   }
 
-  options() { return globalThis.PEER_OPTIONS || {}; } // lets tests use another broker
+  options() { return { config: { iceServers: ICE_SERVERS, sdpSemantics: 'unified-plan' }, ...globalThis.PEER_OPTIONS }; } // tests can override
 
   async peerClass() {
     for (;;) {
@@ -470,6 +471,9 @@ export class Session {
     if (!s.brokerAt) { if (now > s.nextBroker) this.openBroker(s); return; }
     if (s.peer.disconnected && !s.offers.length) { s.brokerAt = 0; s.nextBroker = now + 1000; return; }
     this.lookAround(s);
+    // Someone answered and the link is still being made, which can be slow between
+    // networks. A phone that's gone doesn't answer.
+    if ([...s.tries.values()].some((t) => now - t.at < 6000 && !t.conn.open && t.conn.peerConnection?.signalingState === 'stable' && t.conn.peerConnection.remoteDescription)) return;
     const patience = document.hidden ? 4000 : 0; // prefer a phone someone is looking at
     if (s.claimAfter !== null && !s.offers.length && !s.claiming && this.dict && now > s.nextClaim
       && now - s.brokerAt > LOOK && now - s.since > s.claimAfter + patience) this.claim(s, now);
@@ -505,6 +509,7 @@ export class Session {
     this.role = 'guest';
     this.stopSeek(conn);
     this.peer = s.peer; this.conn = conn;
+    routeOf(conn.peerConnection).then((r) => this.note('route', r), () => {});
     this.me = m.me;
     this.heard = this.goodAt = Date.now();
     this.resynced = true; // what we missed isn't news any more

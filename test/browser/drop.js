@@ -41,6 +41,7 @@ export const parts = {
       await settled([a, b, c]);
       const now = await L.state(b);
       assert.equal(now.rack, was.rack); assert.deepEqual(now.scores, was.scores); assert.equal(now.me, was.me); assert.equal(now.role, 'guest');
+      await L.until('route noted', () => b.page.evaluate(() => globalThis.wordWar.session.log.some((x) => /route (direct|relay)/.test(x))), 3000);
       console.log(`      back in ${Date.now() - t} ms`);
       await playable([b]);
     });
