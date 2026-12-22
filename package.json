@@ -1,0 +1,13 @@
+{
+  "name": "word-war",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A real-time word game for 2 to 8 people on their phones",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node tools/serve.js",
+    "test": "node --test test/*.test.js",
+    "test:browser": "node test/browser/run.js"
+  }
+}
