@@ -4,11 +4,13 @@
 // of networks. Where a network blocks direct connections, common on mobile data,
 // a TURN server has to pass the messages along.
 //
-// To add your own TURN server, put it in RELAYS, for example:
-//   { urls: ['turn:example.com:80', 'turns:example.com:443?transport=tcp'], username: '...', credential: '...' }
-// This file is public, so only use a login made for this game with a usage limit.
-// (PeerJS used to provide a free one, but its addresses are gone as of December 2026.)
-const RELAYS = [];
+// This file is public, so the login below is made only for this game and is on
+// a free plan (metered.ca). To replace it, make a new credential there.
+const RELAYS = [{
+  urls: ['turn:standard.relay.metered.ca:80', 'turn:standard.relay.metered.ca:80?transport=tcp', 'turns:standard.relay.metered.ca:443?transport=tcp'],
+  username: '91e1b17c30d432523ae23797',
+  credential: 'b7KUL7vIAA1uUhC0',
+}];
 
 export const ICE_SERVERS = [
   { urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },

@@ -14,7 +14,7 @@ Every phone keeps a full copy of the game. If the host locks its phone, closes t
 
 If a phone can't connect, switch between wifi and mobile data, or turn off any VPN. For more detail, type `wordWar.session.log` in the browser console.
 
-Phones can be on different networks. Where a network blocks direct connections, a relay (TURN) server is needed; none is set up yet. Add one in `docs/js/network.js`.
+Phones can be on different networks. Where a network blocks direct connections, messages go through a relay (TURN) server on a free metered.ca plan, set in `docs/js/network.js`. `RELAY=1 npm run test:browser` forces everything through it.
 
 ## Files
 

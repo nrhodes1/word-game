@@ -2,6 +2,7 @@
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { serve } from '../../tools/serve.js';
+import { ICE_SERVERS } from '../../docs/js/network.js';
 
 let chromium;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { ({ chromium } = createRequire(`${execSync('npm root -g').toString().trim()}/`)('playwright')); }
@@ -17,6 +18,12 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function phone(name, { w = 390, h = 760, dark = false, scale = 1, calm = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true, deviceScaleFactor: scale, colorScheme: dark ? 'dark' : 'light', reducedMotion: calm ? 'reduce' : 'no-preference' });
+  // RELAY=1 forbids direct connections, like two strict mobile networks. Give a
+  // turn: address instead of 1 to reach the relay some other way.
+  if (process.env.RELAY) {
+    const { username, credential } = ICE_SERVERS.find((x) => x.username), via = process.env.RELAY;
+    await ctx.addInitScript((config) => { globalThis.PEER_OPTIONS = { config }; }, { iceTransportPolicy: 'relay', ...(via !== '1' && { iceServers: [{ urls: [via], username, credential }] }) });
+  }
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`${name}: ${e.stack}`));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERROR PeerJS/.test(m.text())) errors.push(`${name}: ${m.text()}`); });

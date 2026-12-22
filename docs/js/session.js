@@ -109,7 +109,10 @@ export class Session {
     this.on.state();
   }
 
-  options() { return { config: { iceServers: ICE_SERVERS, sdpSemantics: 'unified-plan' }, ...globalThis.PEER_OPTIONS }; } // tests can override
+  options() { // tests can override these
+    const o = globalThis.PEER_OPTIONS;
+    return { ...o, config: { iceServers: ICE_SERVERS, sdpSemantics: 'unified-plan', ...o?.config } };
+  }
 
   async peerClass() {
     for (;;) {
