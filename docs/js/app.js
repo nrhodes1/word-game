@@ -88,6 +88,7 @@ function rejoin(seat) { begin(seat.token, seat.name).resume(seat); render(); }
 /* ---------- connection trouble ---------- */
 function troubleText() {
   const t = session?.trouble();
+  if (t?.blocked) return "This browser blocks the connection the game needs. Open the link in Safari or Chrome. On an iPhone in Lockdown Mode, turn it off for this site.";
   if (!t || t.ms < 7000) return '';
   if (!t.broker) return "Can't get online. Check your signal, or switch between wifi and mobile data.";
   if (t.nobody && !t.known) return `No game found with the code ${session.code}. Check the code, and ask the person who started it to open Word War on their phone.`;
@@ -97,7 +98,7 @@ function troubleText() {
 
 function showConnecting() {
   app.className = '';
-  app.innerHTML = `<div class="page"><div class="center"><div class="spin"></div><h2>${session.code ? (session.room ? 'Reconnecting' : `Joining ${session.code}`) : 'Starting a game'}</h2><p id="why" class="soft" role="status" style="max-width:300px"></p></div></div><div class="foot"><button class="btn wide" id="cancel">Cancel</button></div>`;
+  app.innerHTML = `<div class="page"><div class="center"><div class="spin"></div><h2>${session.code ? (session.room ? 'Reconnecting' : `Joining ${session.code}`) : 'Starting a game'}</h2><p id="why" class="soft" role="status" style="max-width:300px"></p><p id="details" class="soft" style="font-size:13px;max-width:300px"></p></div></div><div class="foot"><button class="btn wide" id="cancel">Cancel</button></div>`;
   $('#cancel').onclick = () => { session.leave(); stop(); showStart(); };
 }
 
@@ -200,7 +201,11 @@ function toggleMute() { muted = !muted; store.set('muted', muted); setMuted(mute
 setInterval(() => {
   if (!session) return;
   const why = $('#why'), t = troubleText();
-  if (why) { if (why.textContent !== t) why.textContent = t; } else if (t && !screen && $('.foot')) toastTrouble(t);
+  if (why) {
+    if (why.textContent !== t) why.textContent = t;
+    const d = t && session.code ? session.details() : '';
+    if ($('#details').textContent !== d) $('#details').textContent = d;
+  } else if (t && !screen && $('.foot')) toastTrouble(t);
 }, 500);
 let told = 0;
 function toastTrouble(t) { if (Date.now() - told > 9000) { told = Date.now(); toast(t); } }

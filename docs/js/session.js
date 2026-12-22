@@ -407,7 +407,7 @@ export class Session {
   beginSeek(claimAfter) {
     this.stopSeek();
     const s = this.seeking = {
-      since: Date.now(), claimAfter, first: Date.now(), tries: new Map(), missing: new Set(), offers: [],
+      since: Date.now(), claimAfter, first: Date.now(), tries: new Map(), missing: new Set(), offers: [], kinds: new Set(),
       brokerAt: 0, nextBroker: 0, nextClaim: 0, blocked: new Map(), extra: 0,
     };
     this.setOk(false);
@@ -454,6 +454,7 @@ export class Session {
       }
       const conn = s.peer.connect(id, { reliable: true });
       if (!conn) continue;
+      this.watch(s, conn.peerConnection);
       s.tries.set(id, { conn, at: now, n: (old?.n || 0) + 1 });
       conn.on('open', () => { s.missing.delete(id); send(conn, { t: 'hello', token: this.token, name: this.name, term: this.term, tab: this.tab }); });
       conn.on('data', (raw) => { const m = parse(raw); if (m && !this.dead) this.fromHost(conn, m); });
@@ -520,12 +521,29 @@ export class Session {
     this.setOk(true);
   }
 
+  // Remembers how far connecting got, for the details under an error.
+  watch(s, pc) {
+    if (!pc) return;
+    pc.addEventListener('icecandidate', (e) => { const t = e.candidate?.type || / typ (\w+)/.exec(e.candidate?.candidate || '')?.[1]; if (t) s.kinds.add(t); });
+    pc.addEventListener('icecandidateerror', (e) => { if (e.errorCode !== 701) s.iceError = e.errorCode; });
+    const note = () => { if (pc.remoteDescription) { s.answered = true; s.ice = pc.iceConnectionState; } };
+    pc.addEventListener('signalingstatechange', note);
+    pc.addEventListener('iceconnectionstatechange', note);
+  }
+
+  details() {
+    const s = this.seeking, yes = (v) => (v ? 'yes' : 'no');
+    if (!s) return '';
+    return [`online ${yes(s.heardBroker)}`, `host replied ${yes(s.answered)}`, `address ${yes(s.kinds.has('srflx'))}`, `relay ${yes(s.kinds.has('relay'))}${s.iceError ? ` (${s.iceError})` : ''}`, `link ${s.ice || 'none'}`].join(' · ');
+  }
+
   // For telling people what to try.
   trouble() {
     const s = this.seeking;
     if (!s) return null;
     return {
       ms: Date.now() - s.first,
+      blocked: typeof RTCPeerConnection === 'undefined',
       broker: !!s.heardBroker,
       nobody: s.missing.size > 0 && [...s.tries.keys()].every((id) => s.missing.has(id)),
       known: !!this.room,
