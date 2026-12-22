@@ -58,7 +58,7 @@ export async function run(step) {
           const cells = [{ id: t.id, x: i % n, y: Math.floor(i / n), i }], r = g.evaluate(s.me, cells);
           if (r.ok && !r.powers.length) return { cells };
         }
-        s.act({ t: 'swap' });
+        g.stats.get(s.me).swapped = false; s.act({ t: 'swap' }); // Alex is the host
         return null;
       });
       if (!m) return false;
@@ -103,6 +103,21 @@ export async function run(step) {
     const before = await ids(); await drag(await mid('.rack button', 0), await mid('.rack button', 5));
     const after = await ids(); assert.equal(after[5], before[0]); assert.deepEqual([...after].sort(), [...before].sort());
   });
+  await step('Recall takes every letter back, and Swap all works once', async () => {
+    const racked = () => c.page.locator('.rack button:not(.used)').count(), letters = () => c.page.evaluate(() => { const s = globalThis.wordWar.session; return s.room.game.stats.get(s.me).rack.map((t) => t.id).join(); });
+    await L.until('not frozen', () => c.page.evaluate(() => { const s = globalThis.wordWar.session; return s.room.game.stats.get(s.me).frozenUntil < Date.now(); }));
+    while (await c.page.isEnabled('#undo')) await c.page.tap('#undo');
+    assert.ok(!(await c.page.isVisible('#recall')));
+    await L.showAll(c); await L.sleep(250);
+    await L.tapSquare(c, await c.page.evaluate(() => { const b = globalThis.wordWar.session.room.game.board, n = Math.sqrt(b.length); return b.findIndex((q, i) => i % n < n - 3 && i > n * 3 && !q && !b[i + 1] && !b[i + 2]); }));
+    for (let k = 0; k < 3; k++) await c.page.tap('.rack button:not(.used)');
+    assert.equal(await racked(), 4); assert.ok(!(await c.page.isVisible('#mix')));
+    await c.page.tap('#recall'); assert.equal(await racked(), 7); assert.equal(await c.page.locator('.sq .pend').count(), 0);
+    const before = await letters();
+    await c.page.tap('#swap'); assert.equal(await c.page.textContent('#swap'), 'Sure?'); await L.sleep(200); assert.equal(await letters(), before);
+    await c.page.tap('#swap'); await L.until('new letters', async () => (await letters()) !== before);
+    await L.until('used up', async () => (await c.page.textContent('#swap')) === 'Swapped'); assert.ok(await c.page.isDisabled('#swap'));
+  });
   await step('the host refuses cheating', async () => {
     const before = await agree();
     await b.page.evaluate(() => {
@@ -131,6 +146,17 @@ export async function run(step) {
     const p3 = await board();
     assert.deepEqual([p3.zoom, p3.sx, p3.sy, p3.top], [1, 0, 0, p0.top]);
     assert.ok(await b.page.evaluate(() => { const e = new Event('gesturestart', { cancelable: true, bubbles: true }); document.querySelector('.rack').dispatchEvent(e); return e.defaultPrevented; }));
+  });
+  await step('the time flashes big at 1 minute and for the last 10 seconds, without blocking the board', async () => {
+    const leave = (ms) => a.page.evaluate((left) => { const s = globalThis.wordWar.session; s.room.game.deadline = Date.now() + left; s.room.dirty = true; }, ms);
+    const big = (p) => p.page.evaluate(() => document.querySelector('.bigtime')?.innerText || '');
+    await leave(63000); await L.sleep(700); assert.equal(await big(c), '');
+    await Promise.all(all.map((p) => L.until('1:00', async () => (await big(p)) === '1:00')));
+    assert.ok(await c.page.evaluate(() => { const r = document.querySelector('.view').getBoundingClientRect(); return !document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).closest('.bigtime'); }));
+    await L.sleep(3200); assert.equal(await big(c), '');
+    await leave(12000);
+    await Promise.all(all.map((p) => L.until('10', async () => (await big(p)) === '10')));
+    await L.until('8', async () => (await big(c)) === '8');
   });
   await step('the game ends for everyone, then Play again keeps them together', async () => {
     // Runs the last stretch rather than all 3 minutes. test:browser full waits it out.

@@ -11,7 +11,6 @@ const rnd = (n) => Math.floor(Math.random() * n);
 export const RACK = 7;
 export const COUNTDOWN = 3200;
 export const FREEZE = 7000;
-export const SWAP_COOLDOWN = 6000;
 export const CLEAR_ROWS = 5;
 export const CLEAR_AT = 0.36; // crosswords get cramped well before the board is full
 export const MINUTES = [3, 5, 8];
@@ -40,7 +39,7 @@ export class Game {
   addPlayer(id) {
     if (this.stats.has(id)) return;
     this.order.push(id);
-    const s = { rack: [], bonus: 0, banked: 0, words: 0, steals: 0, longest: '', frozenUntil: 0, swapAt: 0 };
+    const s = { rack: [], bonus: 0, banked: 0, words: 0, steals: 0, longest: '', frozenUntil: 0, swapped: false };
     this.stats.set(id, s);
     this.refill(s);
   }
@@ -202,13 +201,14 @@ export class Game {
     return { ok: true, word: r.longest, gain: r.gain, events };
   }
 
+  // All 7 letters, once a game.
   swap(pid, now) {
     const no = this.blocked(pid, now);
     if (no) return { ok: false, reason: no };
     const s = this.stats.get(pid);
-    if (now < s.swapAt) return { ok: false, reason: 'You can swap again in a moment' };
+    if (s.swapped) return { ok: false, reason: 'You can only swap once a game' };
     s.rack = [];
-    s.swapAt = now + SWAP_COOLDOWN;
+    s.swapped = true;
     this.refill(s);
     return { ok: true, events: [] };
   }
@@ -260,7 +260,7 @@ export class Game {
     const later = (t) => (t > now - ms ? t + ms : t);
     this.startsAt = later(this.startsAt);
     this.deadline = later(this.deadline);
-    for (const s of this.stats.values()) { s.frozenUntil = later(s.frozenUntil); s.swapAt = later(s.swapAt); }
+    for (const s of this.stats.values()) s.frozenUntil = later(s.frozenUntil);
   }
 
   // Phones' clocks disagree, so times travel as "how long from now".
@@ -272,8 +272,8 @@ export class Game {
       locks: this.board.flatMap((c, i) => (c?.lock ? [i] : [])),
       power: [...this.power],
       stats: this.order.map((id) => {
-        const { frozenUntil, swapAt, ...s } = this.stats.get(id);
-        return { ...s, frozenFor: Math.max(0, frozenUntil - now), swapFor: Math.max(0, swapAt - now) };
+        const { frozenUntil, ...s } = this.stats.get(id);
+        return { ...s, frozenFor: Math.max(0, frozenUntil - now) };
       }),
       startsIn: this.startsAt - now, endsIn: this.deadline - now,
     };
@@ -289,8 +289,8 @@ export class Game {
       startsAt: now + d.startsIn, deadline: now + d.endsIn,
     });
     g.stats = new Map(d.order.map((id, k) => {
-      const { frozenFor, swapFor, ...s } = d.stats[k];
-      return [id, { ...s, rack: s.rack.map((t) => ({ ...t })), frozenUntil: now + frozenFor, swapAt: now + swapFor }];
+      const { frozenFor, ...s } = d.stats[k];
+      return [id, { ...s, rack: s.rack.map((t) => ({ ...t })), frozenUntil: now + frozenFor }];
     }));
     return g;
   }

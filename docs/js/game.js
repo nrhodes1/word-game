@@ -24,7 +24,7 @@ export class GameScreen {
     app.innerHTML = `<header class="bar"><span id="time" class="num" role="timer"></span><span id="mine" class="num"></span><button class="tool" id="zoom"></button><button class="tool" id="mute"></button><button class="tool" id="more" aria-label="Menu">${ICON.more}</button></header>
 <button class="strip" aria-label="Scores. Tap for the full ranking"></button><div class="feed" role="status"><span></span></div>
 <div class="view"></div><div class="status" role="status"></div><div class="rack"></div>
-<div class="acts"><button class="btn" id="mix">Shuffle</button><button class="btn num" id="swap">Swap all</button><button class="btn" id="undo">Undo</button><button class="btn go num" id="play">Play</button></div>`;
+<div class="acts"><button class="btn" id="mix">Shuffle</button><button class="btn" id="recall" hidden>Recall</button><button class="btn num" id="swap">Swap all</button><button class="btn" id="undo">Undo</button><button class="btn go num" id="play">Play</button></div>`;
     this.view = $('.view', app);
     this.board = new BoardView(this.view, game.size, (i) => this.tapSquare(i));
     this.rackEl = $('.rack', app); this.statusEl = $('.status', app); this.feedEl = $('.feed', app); this.stripEl = $('.strip', app);
@@ -45,7 +45,13 @@ export class GameScreen {
     this.stripEl.onclick = () => this.openRanking();
     $('#undo').onclick = () => this.undo();
     $('#mix').onclick = () => { for (let i = this.order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [this.order[i], this.order[j]] = [this.order[j], this.order[i]]; } this.paintRack(); };
-    $('#swap').onclick = () => { if (!this.session.ok) return; this.pend = []; this.session.act({ t: 'swap' }); this.recheck(); };
+    $('#recall').onclick = () => this.recall();
+    // There's only one swap a game, so it takes a second tap.
+    $('#swap').onclick = () => {
+      if (!this.session.ok) return;
+      if (Date.now() > (this.sureUntil || 0)) { this.sureUntil = Date.now() + 2500; this.paintButtons(); return; }
+      this.sureUntil = 0; this.pend = []; this.session.act({ t: 'swap' }); this.recheck();
+    };
     $('#play').onclick = () => this.play();
     $('#more').onclick = () => ctx.menu();
     $('#mute').onclick = () => { ctx.toggleMute(); this.paintTools(); };
@@ -183,6 +189,14 @@ export class GameScreen {
   }
 
   undo() { if (this.pend.length) this.takeBack(this.pend.length - 1); }
+
+  // Every letter back to the rack at once.
+  recall() {
+    if (!this.pend.length) return;
+    this.cur = this.pend[0].i; this.pend = [];
+    sfx('back');
+    this.recheck();
+  }
 
   cells() { const n = this.board.n; return this.pend.map((p) => ({ id: p.id, x: p.i % n, y: Math.floor(p.i / n) })); }
 
@@ -394,13 +408,16 @@ export class GameScreen {
   paintButtons() {
     const { game, stats } = this.info(), now = Date.now(), ok = this.session.ok;
     const live = ok && now >= game.startsAt && !game.done && now < game.deadline && this.frozen() <= 0;
-    const play = $('#play'), swap = $('#swap'), wait = stats ? Math.ceil((stats.swapAt - now) / 1000) : 0;
+    const play = $('#play'), swap = $('#swap'), used = !!stats?.swapped;
     play.disabled = !live || !this.result?.ok || (this.sending && now - this.sending < 4000);
     const text = this.result?.ok ? `Play +${this.result.gain}` : 'Play';
     if (play.textContent !== text) play.textContent = text;
-    swap.disabled = !live || wait > 0;
-    const st = wait > 0 && live ? `Swap (${wait})` : 'Swap all';
+    swap.disabled = !live || used;
+    const sure = !swap.disabled && now < (this.sureUntil || 0), st = used ? 'Swapped' : sure ? 'Sure?' : 'Swap all';
+    swap.classList.toggle('sure', sure);
     if (swap.textContent !== st) swap.textContent = st;
+    // Recall takes Shuffle's place while letters are on the board.
+    $('#recall').hidden = !this.pend.length; $('#mix').hidden = !!this.pend.length;
     $('#undo').disabled = !this.pend.length;
     this.rackEl.classList.toggle('frozen', this.frozen() > 0);
   }
@@ -432,10 +449,24 @@ export class GameScreen {
     this.myScore = mine.score;
   }
 
+  // The time, big over the board. It's see-through and touches go past it.
+  bigTime(text, minute) {
+    this.view.querySelector('.bigtime')?.remove();
+    const el = document.createElement('div'), b = document.createElement('b');
+    el.className = `bigtime num${minute ? ' minute' : ''}`; el.setAttribute('aria-hidden', 'true');
+    b.textContent = text; el.append(b); this.view.append(el);
+    const size = (k) => (calm() ? 'none' : `scale(${k})`), on = { opacity: 0.75, transform: size(1) }, dim = { opacity: 0.15, transform: size(0.95) };
+    const frames = [{ opacity: 0, transform: size(1.5) }, { ...on, offset: 0.12 }, ...(minute ? [{ ...dim, offset: 0.35 }, { ...on, offset: 0.5 }, { ...dim, offset: 0.68 }, { ...on, offset: 0.82 }] : [{ ...on, offset: 0.5 }]), { opacity: 0, transform: size(0.9) }];
+    b.animate(frames, { duration: minute ? 2400 : 900, fill: 'forwards' }).onfinish = () => el.remove();
+  }
+
   tick() {
     const { game } = this.info(), now = this.session.ok ? Date.now() : Math.max(this.session.goodAt, 0);
     const left = Math.min(game.duration, Math.max(0, game.deadline - now)), t = $('#time'), text = clock(left), wait = game.startsAt - now;
-    if (t.textContent !== text) { t.textContent = text; if (left && left <= 10000) sfx('tick'); }
+    if (t.textContent !== text) { t.textContent = text; 
+      const s = Math.ceil(left / 1000);
+      if (wait <= 0 && (s === 60 || (s > 0 && s <= 10))) { this.bigTime(s === 60 ? '1:00' : s, s === 60); sfx(s === 60 ? 'minute' : 'tick'); }
+    }
     t.classList.toggle('late', left <= 30000);
     const n = wait > 0 ? Math.min(3, Math.ceil(wait / 1000)) : 0;
     if (n !== (this.counting || 0)) {

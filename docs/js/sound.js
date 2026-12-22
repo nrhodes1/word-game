@@ -38,6 +38,7 @@ const FX = {
   freeze: (t) => [96, 93, 98, 91].forEach((n, i) => tone(N(n), t + i * 0.06, 0.35, { type: 'sine', vol: 0.15 })),
   clear: (t) => noise(t, 0.7, 300, 2500, 0.5),
   tick: (t) => tone(880, t, 0.06, { type: 'sine', vol: 0.25 }),
+  minute: (t) => [0, 0.18].forEach((d) => tone(988, t + d, 0.14, { type: 'sine', vol: 0.3 })),
   go: (t) => tone(1320, t, 0.3, { type: 'sine', vol: 0.3 }),
   end: (t) => [79, 76, 72].forEach((n, i) => tone(N(n), t + i * 0.14, 0.35)),
 };

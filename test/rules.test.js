@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Dictionary } from '../docs/js/dictionary.js';
-import { Game, boardSize, FREEZE, SWAP_COOLDOWN } from '../docs/js/rules.js';
+import { Game, boardSize, FREEZE } from '../docs/js/rules.js';
 import { VALUES, STARTERS } from '../docs/js/letters.js';
 
 const file = readFileSync(new URL('../docs/words.txt', import.meta.url));
@@ -195,12 +195,14 @@ test('crowded board: the busiest 5 rows go and scores stay the same', () => {
   assert.equal(g.at(0, 0).o, 'b');
 });
 
-test('swapping changes all 7 letters, once every 6 seconds', () => {
+test('swapping changes all 7 letters, once a game, even after a copy', () => {
   const g = setup(), ids = () => g.stats.get('a').rack.map((t) => t.id), before = ids();
   assert.ok(g.swap('a', NOW).ok);
   assert.ok(ids().length === 7 && ids().every((id) => !before.includes(id)));
-  assert.equal(g.swap('a', NOW + SWAP_COOLDOWN - 1).ok, false);
-  assert.ok(g.swap('a', NOW + SWAP_COOLDOWN).ok);
+  assert.match(g.swap('a', NOW + 60000).reason, /once a game/);
+  const h = Game.restore(JSON.parse(JSON.stringify(g.snapshot(NOW))), NOW, dict);
+  assert.equal(h.swap('a', NOW + 60000).ok, false);
+  assert.ok(h.swap('b', NOW).ok);
 });
 
 test('a copy carries on exactly where the original was, on a phone with another clock', () => {

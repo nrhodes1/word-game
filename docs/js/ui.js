@@ -54,7 +54,7 @@ export const HOW = `<div class="how">
 <p>Every tile in the words you make becomes yours, even other people's. Tiles score for whoever owns them now.</p>
 <dl><dt>x2</dt><dd>Doubles the word's tile points</dd><dt>${ICON.bomb}</dt><dd>Takes all tiles within 2 squares</dd><dt>${ICON.shield}</dt><dd>The word can't be stolen</dd><dt>${ICON.freeze}</dt><dd>Freezes the top rival for 7 seconds</dd><dt>${ICON.thief}</dt><dd>Takes up to 10 points from the top rival</dd></dl>
 <p><b>Bonus:</b> 3 points for each letter past 4, and 20 for using all 7 letters.</p>
-<p>When the board fills up, 5 rows are cleared. You keep the points.</p></div>`;
+<p>Swap all gives you 7 new letters, once a game. When the board fills up, 5 rows are cleared. You keep the points.</p></div>`;
 
 export function rankList(room, me) {
   const scores = room.game.scores();
