@@ -74,6 +74,35 @@ export async function run(step) {
       return true;
     }, 30000);
   });
+  await step('letters can be dragged on, moved, taken off and reordered', async () => {
+    const cdp = await c.ctx.newCDPSession(c.page), RISE = 46;
+    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
+    const drag = async (from, to, look) => { await touch('touchStart', from.x, from.y); for (let k = 1; k <= 8; k++) { await touch('touchMove', from.x + (to.x - from.x) * k / 8, from.y + (to.y - from.y) * k / 8); await L.sleep(16); } await L.sleep(40); await look?.(); await touch('touchEnd'); await L.sleep(300); };
+    const mid = (q, k = 0) => c.page.evaluate(([s, n]) => { const r = document.querySelectorAll(s)[n].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, [q, k]);
+    const spot = async (i) => { const p = await mid('.sq', i); return { x: p.x, y: p.y + RISE }; };
+    const pend = () => c.page.evaluate(() => [...document.querySelectorAll('.sq')].flatMap((e, i) => (e.querySelector('.pend') ? [i] : [])));
+    const ids = () => c.page.evaluate(() => [...document.querySelectorAll('.rack button')].map((e) => e.dataset.id));
+    while (await c.page.isEnabled('#undo')) await c.page.tap('#undo');
+    await L.until('not frozen', () => c.page.evaluate(() => { const s = globalThis.wordWar.session; return s.room.game.stats.get(s.me).frozenUntil < Date.now(); }));
+    const m = await L.until('a move', () => L.findMove(c, { ms: 400, max: 2, plain: true }));
+    for (const x of m.cells) { // the first from the whole board, the rest zoomed in
+      await L.showAll(c); await drag(await mid(`.rack button[data-id="${x.id}"]`), await spot(x.i), async () => assert.equal(await c.page.locator('.ghost').count(), 1));
+    }
+    assert.deepEqual((await pend()).sort(), m.cells.map((x) => x.i).sort()); assert.equal(await c.page.locator('.ghost, .spot').count(), 0);
+    assert.equal(await c.page.textContent('#play'), `Play +${m.gain}`);
+    // Move one to an empty square, try a taken one, then drag it off.
+    await L.showAll(c); await L.sleep(250);
+    const { empty, full } = await c.page.evaluate(() => { const b = globalThis.wordWar.session.room.game.board, n = Math.sqrt(b.length), used = [...document.querySelectorAll('.sq')].map((e) => !!e.querySelector('.tile')); return { empty: b.findIndex((q, i) => !q && !used[i] && i > n * 3), full: b.findIndex((q, i) => q && i > n) }; });
+    const first = m.cells[0].i;
+    await drag(await mid('.sq', first), await spot(full)); assert.ok((await pend()).includes(first));
+    await L.showAll(c); await L.sleep(250);
+    await drag(await mid('.sq', first), await spot(empty)); assert.ok((await pend()).includes(empty) && !(await pend()).includes(first));
+    await L.showAll(c); await L.sleep(250);
+    await drag(await mid('.sq', empty), await mid('.rack button', 3)); assert.ok(!(await pend()).includes(empty));
+    while (await c.page.isEnabled('#undo')) await c.page.tap('#undo');
+    const before = await ids(); await drag(await mid('.rack button', 0), await mid('.rack button', 5));
+    const after = await ids(); assert.equal(after[5], before[0]); assert.deepEqual([...after].sort(), [...before].sort());
+  });
   await step('the host refuses cheating', async () => {
     const before = await agree();
     await b.page.evaluate(() => {

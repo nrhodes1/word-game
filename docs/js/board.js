@@ -96,6 +96,15 @@ export class BoardView {
     v.addEventListener('pointerdown', (e) => {
       if ((e.pointerType === 'mouse' && e.button) || this.fingers.size >= 2) return;
       cancelAnimationFrame(this.glide);
+      // A press on a letter that can be moved drags it. If a second finger
+      // follows, it was a pinch after all.
+      if (!this.fingers.size && !this.held) {
+        const i = this.squareAt(e.clientX, e.clientY), drop = i !== null && this.onGrab?.(i, e);
+        if (drop) { this.held = { id: e.pointerId, x: e.clientX, y: e.clientY, drop }; return; }
+      } else if (this.held) {
+        const h = this.held; this.held = null;
+        if (h.drop()) this.fingers.set(h.id, { x: h.x, y: h.y });
+      }
       if (!this.fingers.size) { moved = false; vx = vy = 0; } else moved = true;
       this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       try { v.setPointerCapture(e.pointerId); } catch { /* already up */ }
@@ -142,11 +151,14 @@ export class BoardView {
     }, { passive: false });
   }
 
-  tap(p) {
+  // The square at a point on the screen, or null.
+  squareAt(px, py) {
     const r = this.view.getBoundingClientRect();
-    const x = Math.floor((p.x - r.left - this.x) / this.cell), y = Math.floor((p.y - r.top - this.y) / this.cell);
-    if (x >= 0 && y >= 0 && x < this.n && y < this.n) this.onTap(y * this.n + x);
+    const x = Math.floor((px - r.left - this.x) / this.live), y = Math.floor((py - r.top - this.y) / this.live);
+    return x >= 0 && y >= 0 && x < this.n && y < this.n ? y * this.n + x : null;
   }
+
+  tap(p) { const i = this.squareAt(p.x, p.y); if (i !== null) this.onTap(i); }
 
   // Something laid over the board that moves with it and never catches taps.
   overlay(cls, x, y, w, h, html = '') {

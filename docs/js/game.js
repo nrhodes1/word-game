@@ -2,6 +2,7 @@
 import { POWERS } from './letters.js';
 import { CLEAR_ROWS } from './rules.js';
 import { BoardView } from './board.js';
+import { Drag } from './drag.js';
 import { sfx } from './sound.js';
 import { $, ICON, badge, calm, closeSheet, count, esc, openSheet, rankList, tile } from './ui.js';
 
@@ -27,7 +28,20 @@ export class GameScreen {
     this.view = $('.view', app);
     this.board = new BoardView(this.view, game.size, (i) => this.tapSquare(i));
     this.rackEl = $('.rack', app); this.statusEl = $('.status', app); this.feedEl = $('.feed', app); this.stripEl = $('.strip', app);
-    this.rackEl.onclick = (e) => { const b = e.target.closest('button'); if (b) this.tapLetter(Number(b.dataset.id)); };
+    this.rackEl.onpointerdown = (e) => {
+      const b = e.target.closest('button');
+      if (!b || e.button || this.drag) return;
+      try { this.rackEl.setPointerCapture(e.pointerId); } catch { /* already up */ }
+      this.press(e, Number(b.dataset.id));
+    };
+    // Presses are handled above. This is for keyboards and screen readers.
+    this.rackEl.onclick = (e) => { const b = e.target.closest('button'); if (b && !e.detail) this.tapLetter(Number(b.dataset.id)); };
+    this.board.onGrab = (i, e) => {
+      const p = this.pend.find((x) => x.i === i);
+      if (!p || this.drag) return null;
+      const d = this.press(e, p.id);
+      return () => { if (this.drag !== d) return false; this.endDrag(); return true; }; // let go of it for a pinch
+    };
     this.stripEl.onclick = () => this.openRanking();
     $('#undo').onclick = () => this.undo();
     $('#mix').onclick = () => { for (let i = this.order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [this.order[i], this.order[j]] = [this.order[j], this.order[i]]; } this.paintRack(); };
@@ -46,7 +60,7 @@ export class GameScreen {
 
   destroy() {
     clearInterval(this.timer); removeEventListener('keydown', this.keys);
-    this.board.destroy(); this.ranking = false; closeSheet();
+    this.endDrag(); this.board.destroy(); this.ranking = false; closeSheet();
   }
 
   info() {
@@ -71,7 +85,7 @@ export class GameScreen {
   frozen() { const { stats } = this.info(); return stats ? stats.frozenUntil - Date.now() : 0; }
 
   tapSquare(i) {
-    const { game } = this.info(), n = this.board.n;
+    const { game } = this.info();
     this.note = null;
     const p = this.pend.findIndex((x) => x.i === i);
     if (p >= 0) { this.takeBack(p); return; }
@@ -81,14 +95,17 @@ export class GameScreen {
       this.cur = this.free(i);
     } else {
       if (this.cur === i) this.down = !this.down;
-      else if (!this.pend.length) { // a first guess at the direction
-        const x = i % n, y = Math.floor(i / n), beside = game.at(x - 1, y) || game.at(x + 1, y), above = game.at(x, y - 1) || game.at(x, y + 1);
-        if (!!beside !== !!above) this.down = !!above;
-      }
+      else if (!this.pend.length) this.guessDirection(i);
       this.cur = i; this.lastWord = null;
     }
     this.paint();
     if (this.board.cell < 30) { this.board.centre(i, CLOSE_UP); this.paintTools(); }
+  }
+
+  guessDirection(i) {
+    const { game } = this.info(), n = this.board.n, x = i % n, y = Math.floor(i / n);
+    const beside = game.at(x - 1, y) || game.at(x + 1, y), above = game.at(x, y - 1) || game.at(x, y + 1);
+    if (!!beside !== !!above) this.down = !!above;
   }
 
   tapLetter(id) {
@@ -97,7 +114,7 @@ export class GameScreen {
     if (p >= 0) { this.takeBack(p); return; }
     const t = this.info().stats?.rack.find((x) => x.id === id);
     if (!t) return;
-    if (this.cur === null) { this.say('Tap a square on the board first', 'bad'); return; }
+    if (this.cur === null) { this.say('Drag it to the board, or tap a square first', 'bad'); return; }
     const i = this.free(this.cur);
     if (i === null) { this.say('No room there', 'bad'); return; }
     this.pend.push({ id, l: t.l, i });
@@ -108,6 +125,54 @@ export class GameScreen {
     const n = this.board.n, far = this.cur === null ? 0 : (this.cur - i) / (this.down ? n : 1);
     this.board.reveal(far && (far + 2) * this.board.cell < (this.down ? this.board.H : this.board.W) ? this.cur : i);
     this.pop(this.board.sq[i].firstChild, 1.35, 140);
+  }
+
+  // A finger went down on a letter, in the rack or on the board.
+  press(e, id) {
+    const t = this.info().stats?.rack.find((x) => x.id === id);
+    if (!t) return null;
+    const from = this.pend.find((p) => p.id === id)?.i ?? null;
+    const source = () => (from === null ? this.rackEl.querySelector(`[data-id="${id}"] .tile`) : this.board.sq[from].firstChild);
+    const d = this.drag = new Drag(e, {
+      board: this.board, rackEl: this.rackEl, html: tile(t.l, this.color(this.info().me), 'plain'),
+      on: {
+        tap: () => { this.endDrag(); if (from === null) this.tapLetter(id); else this.tapSquare(from); },
+        lift: () => { if (this.frozen() > 0) { this.endDrag(); return; } const el = source(); if (el) el.style.opacity = 0.25; buzz(8); },
+        over: (i) => i === from || !this.taken(i),
+        drop: (at) => { this.endDrag(); if (at) this.dropLetter(id, at); },
+      },
+    });
+    return d;
+  }
+
+  endDrag() {
+    if (!this.drag) return;
+    this.drag.cancel(); this.drag = null; this.board.held = null;
+    this.sig = []; this.rackKey = ''; this.paint();
+  }
+
+  dropLetter(id, { square, rackAt }) {
+    const t = this.info().stats?.rack.find((x) => x.id === id), k = this.pend.findIndex((p) => p.id === id);
+    if (!t || this.frozen() > 0) return;
+    if (square === null) {
+      if (rackAt !== null) { this.order = this.order.filter((o) => o !== id); this.order.splice(rackAt, 0, id); }
+      if (k >= 0) this.takeBack(k); else this.paintRack();
+      return;
+    }
+    if (k >= 0 && this.pend[k].i === square) return;
+    if (this.taken(square)) { this.say('That square is taken', 'bad'); return; }
+    if (k >= 0) this.pend.splice(k, 1);
+    // Carry on in the direction the letters are going, or guess from the board.
+    const n = this.board.n, other = this.pend[0];
+    if (other && other.i % n === square % n) this.down = true;
+    else if (other && Math.floor(other.i / n) === Math.floor(square / n)) this.down = false;
+    else if (!other) this.guessDirection(square);
+    this.pend.push({ id, l: t.l, i: square });
+    this.cur = this.free(square); this.lastWord = null;
+    buzz(8); sfx('place');
+    this.recheck();
+    this.pop(this.board.sq[square].firstChild, 1.35, 140);
+    if (this.board.cell < 30) { this.board.centre(square, CLOSE_UP); this.paintTools(); }
   }
 
   takeBack(k) {
@@ -289,7 +354,7 @@ export class GameScreen {
     else if (this.note) { html = esc(this.note.text); tone = this.note.tone; }
     else if (r?.ok) { tone = 'good'; html = `<span>✓ <b>${r.words.join(', ')}</b> +${r.gain}${r.powers.length ? ` · ${r.powers.map((p) => POWERS[p.kind].name).join(', ')}` : ''}</span>`; }
     else if (r) html = r.reason.includes("isn't in") ? `<span>✗ ${esc(r.reason)}</span>` : esc(r.reason);
-    else if (this.cur === null) html = 'Tap a square, then tap your letters';
+    else if (this.cur === null) html = 'Drag letters to the board, or tap a square first';
     else { const p = game.power.get(this.cur); html = p ? `<span><b>${POWERS[p].name}:</b> ${POWERS[p].does}</span>` : 'Tap your letters. Tap the square again to turn.'; }
     if (this.statusHtml !== html) el.innerHTML = this.statusHtml = html;
     el.className = `status ${tone}`;

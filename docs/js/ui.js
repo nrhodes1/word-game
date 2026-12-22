@@ -50,7 +50,7 @@ export function openSheet(title, body, closed) {
 
 export const HOW = `<div class="how">
 <p>Everyone plays on one board at the same time. Most points at the end wins.</p>
-<p>Tap a square, then your letters. Tap the square again to turn. Letters must join a word on the board.</p>
+<p>Drag letters onto the board, or tap a square and then your letters. Tap the square again to turn. They must join a word on the board.</p>
 <p>Every tile in the words you make becomes yours, even other people's. Tiles score for whoever owns them now.</p>
 <dl><dt>x2</dt><dd>Doubles the word's tile points</dd><dt>${ICON.bomb}</dt><dd>Takes all tiles within 2 squares</dd><dt>${ICON.shield}</dt><dd>The word can't be stolen</dd><dt>${ICON.freeze}</dt><dd>Freezes the top rival for 7 seconds</dd><dt>${ICON.thief}</dt><dd>Takes up to 10 points from the top rival</dd></dl>
 <p><b>Bonus:</b> 3 points for each letter past 4, and 20 for using all 7 letters.</p>

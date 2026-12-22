@@ -121,6 +121,9 @@ input { height: 52px; width: 100%; border: 1.5px solid var(--line); border-radiu
 .status b { color: var(--ink); } .status.good, .status.good b { color: var(--good); } .status.bad { color: var(--bad); font-weight: 600; } .status.ice { color: #0b6fa8; font-weight: 700; font-size: 17px; }
 .rack { display: flex; justify-content: center; gap: 5px; padding: 0 var(--pad); }
 .rack button { flex: 1 1 0; max-width: 60px; aspect-ratio: 1 / 1.08; font-size: clamp(38px, 12.4vw, 56px); padding: 0; border-radius: 10px; position: relative; } .rack .tile { width: 100%; height: 100%; border-radius: 10px; box-shadow: inset 0 -3px 0 #0002; }
+.rack button { touch-action: none; }
+.ghost { position: fixed; left: 0; top: 0; z-index: 15; pointer-events: none; } .ghost .tile { width: 100%; height: 100%; box-shadow: 0 0 0 3px var(--edge, transparent), 0 6px 16px #0006; } .ghost.yes { --edge: var(--good); } .ghost.no { --edge: var(--bad); }
+.spot { position: absolute; z-index: 4; pointer-events: none; border-radius: 14%; box-shadow: 0 0 0 max(2px, .08em) var(--good); background: color-mix(in srgb, var(--good) 25%, transparent); } .spot.no { box-shadow: 0 0 0 max(2px, .08em) var(--bad); background: none; }
 .rack .used { background: var(--fill); } .rack .used .tile { visibility: hidden; } .rack.frozen { opacity: .45; }
 .acts { display: grid; grid-template-columns: 1fr 1fr .8fr 1.35fr; gap: 6px; padding: 8px var(--pad) 8px; } .acts .btn { padding: 0 4px; font-size: 15px; } .acts .go { font-size: 17px; }
 @media (prefers-color-scheme: dark) { .status.ice { color: #8fd6ff; } }
